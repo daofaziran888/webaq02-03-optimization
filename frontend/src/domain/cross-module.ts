@@ -18,6 +18,7 @@
 
 import { listRows, allRows, saveRows } from '@/data/local-store'
 import type { EntryRow } from '@/data/types'
+import { matchZonesForArea } from './handover-check'
 
 /* ------------------------------------------------------------------ */
 /* 类型定义                                                           */
@@ -415,20 +416,46 @@ export function flowHandoverZoneBind(): CrossModuleOutput[] {
   const outputs: CrossModuleOutput[] = []
 
   for (const handover of handovers) {
-    const matchedZone = zones.find(z =>
-      String(z['测区名称']).includes(String(handover['交接区域']))
-    )
-    outputs.push({
-      sourceModule: 'handover',
-      sourceId: Number(handover.id),
-      sourceField: '交接区域',
-      targetModule: 'zone',
-      targetId: matchedZone ? Number(matchedZone.id) : 0,
-      summary: matchedZone
-        ? `交接 ${handover['交出人员']} → ${handover['接手人员']}，区域 ${handover['交接区域']} 归属测区 ${matchedZone['测区名称']}`
-        : `交接区域 ${handover['交接区域']} 未匹配测区`,
-      status: matchedZone ? 'linked' : 'unlinked',
-    })
+    const area = String(handover['交接区域'] ?? '')
+    // 精确同名匹配：禁止用 includes 把「北岭-2」误归属到近名的「北岭-20」。
+    const { exact, near } = matchZonesForArea(area, zones)
+
+    if (exact.length === 1) {
+      const matchedZone = exact[0]
+      outputs.push({
+        sourceModule: 'handover',
+        sourceId: Number(handover.id),
+        sourceField: '交接区域',
+        targetModule: 'zone',
+        targetId: matchedZone.id,
+        summary: `交接 ${handover['交出人员']} → ${handover['接手人员']}，区域 ${area} 精确归属测区 ${matchedZone.name}（登记号 ${matchedZone.code}，状态 ${matchedZone.status}）`,
+        status: matchedZone.status === '已确认' ? 'linked' : 'pending',
+      })
+    } else if (exact.length > 1) {
+      const codes = exact.map((zone) => `${zone.name}(${zone.code}/${zone.status})`).join('、')
+      outputs.push({
+        sourceModule: 'handover',
+        sourceId: Number(handover.id),
+        sourceField: '交接区域',
+        targetModule: 'zone',
+        targetId: 0,
+        summary: `交接区域 ${area} 存在 ${exact.length} 个同名测区登记：${codes}，需人工核对明确归属，不能自动绑定`,
+        status: 'pending',
+      })
+    } else {
+      const nearText = near.length > 0
+        ? `；名称接近但不同名：${near.slice(0, 3).map((zone) => `${zone.name}(${zone.code})`).join('、')}`
+        : ''
+      outputs.push({
+        sourceModule: 'handover',
+        sourceId: Number(handover.id),
+        sourceField: '交接区域',
+        targetModule: 'zone',
+        targetId: 0,
+        summary: `交接区域 ${area} 未精确匹配测区登记${nearText}`,
+        status: 'unlinked',
+      })
+    }
   }
   return outputs
 }

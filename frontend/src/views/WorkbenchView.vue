@@ -15,6 +15,8 @@
       </div>
     </header>
 
+    <HandoverDesk v-if="meta.key === 'handover'" />
+
     <div class="stat-row">
       <article v-for="item in stats" :key="item.label" class="stat-card">
         <span class="stat-label">{{ item.label }}</span>
@@ -34,7 +36,7 @@
         <input v-model="filters[field]" :data-testid="`filter-${field}`" :placeholder="`按${field}检索`" />
       </label>
       <button class="btn" data-testid="query" type="submit">查询</button>
-      <button class="btn ghost" data-testid="reset" type="button" @click="resetFilters">重置条件</button>
+      <button class="btn ghost" data-testid="reset" type="button" aria-label="重置条件（清空查询条件）" @click="resetFilters">重置条件</button>
     </form>
 
     <div class="table-scroll"><table class="data-table">
@@ -51,12 +53,21 @@
           <td>{{ row.status }}</td>
           <td class="row-actions">
             <button
+              v-if="meta.key === 'handover'"
+              class="link check-link"
+              type="button"
+              :data-testid="`check-zone-${row.id}`"
+              @click="openHandoverCheck(row)"
+            >
+              核对归属
+            </button>
+            <button
               v-for="action in meta.actions"
               :key="action"
               class="link"
               type="button"
               :data-testid="`action-${row.id}-${action}`"
-              @click="runAction(action, row)"
+              @click="onRowAction(action, row)"
             >
               {{ action }}
             </button>
@@ -129,7 +140,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 
 import {
   createEntry,
@@ -138,12 +149,17 @@ import {
   moduleMeta,
   runAction as applyAction,
 } from '@/api/local-service'
+import { storageKey } from '@/data/local-store'
 import type { EntryRow } from '@/data/types'
 import { executeAllFlows } from '@/domain/cross-module'
 import type { CrossModuleFlow } from '@/domain/cross-module'
+import { pickAnchorId } from '@/domain/handover-check'
+import { useHandoverSelection } from '@/composables/useHandoverSelection'
+import HandoverDesk from '@/components/HandoverDesk.vue'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)
+const { selectedHandoverId, handoverDataTick, requestHandoverCheck } = useHandoverSelection()
 const rows = ref<EntryRow[]>([])
 const total = ref(0)
 const errorMessage = ref('')
@@ -232,6 +248,24 @@ async function submitCreate() {
   }
 }
 
+function openHandoverCheck(row: EntryRow) {
+  requestHandoverCheck(Number(row.id))
+  // 从台账深处点行内核对时，把顶部核对台带回视口，保证核对入口始终容易找到
+  if (typeof window !== 'undefined') window.scrollTo({ top: 0 })
+}
+
+/**
+ * 外业交接的「确认交接」不再直接翻转状态：必须经过归属核对台，
+ * 明确选择当前实际登记的测区并生成回执；其余动作（提交确认/撤回记录）保持原流转。
+ */
+function onRowAction(action: string, row: EntryRow) {
+  if (meta.key === 'handover' && action === '确认交接') {
+    openHandoverCheck(row)
+    return
+  }
+  void runAction(action, row)
+}
+
 async function runAction(action: string, row: EntryRow) {
   errorMessage.value = ''
   try {
@@ -252,10 +286,41 @@ async function reload() {
     if (current !== requestNumber) return
     rows.value = payload.items
     total.value = payload.total
+    if (meta.key === 'handover') {
+      const queryArea = filters.value['交接区域']?.trim()
+      if (queryArea) {
+        // 查询条件变化后自动带出精确同名的待办交接，核对入口立即对应所选单子
+        selectedHandoverId.value = pickAnchorId(payload.items, queryArea)
+      } else if (selectedHandoverId.value === null) {
+        // 首次进入全量台账时给出一个可核对的锚点；清空条件后保留原选择
+        selectedHandoverId.value = pickAnchorId(payload.items)
+      }
+    }
   } catch (error) {
     if (current === requestNumber) errorMessage.value = error instanceof Error ? error.message : '业务列表读取失败'
   }
 }
 
-onMounted(reload)
+function onStorageChange(event: StorageEvent) {
+  if (event.key === storageKey()) {
+    void reload()
+  }
+}
+
+watch(handoverDataTick, () => {
+  if (meta.key === 'handover') void reload()
+})
+
+onMounted(() => {
+  void reload()
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', onStorageChange)
+  }
+})
+
+onUnmounted(() => {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('storage', onStorageChange)
+  }
+})
 </script>

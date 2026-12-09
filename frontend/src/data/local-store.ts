@@ -36,6 +36,17 @@ export function allRows(): Record<string, EntryRow[]> {
   return cache
 }
 
+/**
+ * 重新从 localStorage 读盘。别的标签页可能撤回测区、登记同名测区或改了交接状态，
+ * 核对与确认前必须拿到最新数据；Node 测试环境没有 localStorage，保留内存缓存。
+ */
+export function refreshFromStorage(): Record<string, EntryRow[]> {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    cache = readStorage()
+  }
+  return allRows()
+}
+
 export function listRows(key: string): EntryRow[] {
   return allRows()[key] ?? []
 }
@@ -56,4 +67,13 @@ export function resetRows(key: string): EntryRow[] {
 
 export function storageKey(): string {
   return STORAGE_KEY
+}
+
+// 别的标签页改动了台账（如撤回测区、登记同名测区）时，本页缓存作废，下次读取重新读盘。
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key === STORAGE_KEY) {
+      cache = null
+    }
+  })
 }

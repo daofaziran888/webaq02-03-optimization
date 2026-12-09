@@ -1,4 +1,5 @@
 import type { EntryRow } from './types'
+import { buildProductionHandovers, SCENARIO_ZONES } from './handover-fixture'
 
 // 示例数据：首次打开时播种，之后浏览器里的改动优先，重置才会回到这份。
 export const SEED_ROWS: Record<string, EntryRow[]> = {
@@ -41,7 +42,8 @@ export const SEED_ROWS: Record<string, EntryRow[]> = {
       "负责人": "测区登记样例3",
       "生效版本": "测区登记样例3",
       "附注": "测区登记样例3"
-    }
+    },
+    ...SCENARIO_ZONES
   ],
   "control": [
     {
@@ -699,45 +701,5 @@ export const SEED_ROWS: Record<string, EntryRow[]> = {
       "附注": "元数据录样例3"
     }
   ],
-  "handover": [
-    {
-      "id": 1,
-      "status": "草稿",
-      "pending": true,
-      "abnormal": false,
-      "交出人员": "外业交接样例1",
-      "接手人员": "外业交接样例1",
-      "交接区域": "外业交接样例1",
-      "登记编号": "HAND-0001",
-      "负责人": "外业交接样例1",
-      "生效版本": "外业交接样例1",
-      "附注": "外业交接样例1"
-    },
-    {
-      "id": 2,
-      "status": "待确认",
-      "pending": true,
-      "abnormal": true,
-      "交出人员": "外业交接样例2",
-      "接手人员": "外业交接样例2",
-      "交接区域": "外业交接样例2",
-      "登记编号": "HAND-0002",
-      "负责人": "外业交接样例2",
-      "生效版本": "外业交接样例2",
-      "附注": "外业交接样例2"
-    },
-    {
-      "id": 3,
-      "status": "已确认",
-      "pending": false,
-      "abnormal": false,
-      "交出人员": "外业交接样例3",
-      "接手人员": "外业交接样例3",
-      "交接区域": "外业交接样例3",
-      "登记编号": "HAND-0003",
-      "负责人": "外业交接样例3",
-      "生效版本": "外业交接样例3",
-      "附注": "外业交接样例3"
-    }
-  ],
+  "handover": buildProductionHandovers(),
 }

@@ -1,5 +1,6 @@
 import type { EntryRow } from '@/data/types'
 import { listRows } from '@/data/local-store'
+import { matchZonesForArea } from './handover-check'
 
 export const MODULE = 'handover'
 export const ENTITY = '外业交接'
@@ -56,11 +57,12 @@ export function handoverPersonCount(): Record<string, { out: number; in: number 
   return counts
 }
 
-/** 交接区域关联的测区 */
+/** 交接区域关联的测区：仅返回规范化精确同名的登记，近名登记不算归属 */
 export function handoverLinkedZones(handoverId: number): EntryRow[] {
   const handover = listRows('handover').find(r => Number(r.id) === handoverId)
   if (!handover) return []
-  return listRows('zone').filter(z =>
-    String(z['测区名称']).includes(String(handover['交接区域']))
+  const exactIds = new Set(
+    matchZonesForArea(String(handover['交接区域']), listRows('zone')).exact.map(z => z.id),
   )
+  return listRows('zone').filter(z => exactIds.has(Number(z.id)))
 }
